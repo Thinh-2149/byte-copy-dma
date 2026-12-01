@@ -1,0 +1,62 @@
+name: Verify RTL and publish demo
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+      - name: Install HDL tools
+        run: sudo apt-get update -qq && sudo apt-get install -y iverilog yosys
+      - name: Simulate, synthesize and build the website
+        run: bash verify.sh
+      - uses: actions/upload-artifact@v6.0.0
+        with:
+          name: rtl-verification
+          if-no-files-found: error
+          path: |
+            build/trace.vcd
+            build/samples.csv
+            dist/samples.json
+            build/simulation.log
+            build/synthesis.log
+            build/netlist.json
+      - uses: actions/upload-pages-artifact@v5.0.0
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    outputs:
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5.0.1
+  public-demo:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+      - name: Install browser test driver
+        run: npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.56.1
+      - name: Test the deployed page at 390 px
+        env:
+          PUBLIC_URL: ${{ needs.deploy.outputs.url }}
+          NODE_PATH: ${{ runner.temp }}/browser/node_modules
+        run: node scripts/check-public.cjs

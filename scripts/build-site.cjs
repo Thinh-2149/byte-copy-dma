@@ -1,0 +1,11 @@
+const fs=require('node:fs');
+fs.cpSync('site','dist',{recursive:true});
+const lines=fs.readFileSync('build/samples.csv','utf8').trim().split(/\r?\n/);
+const signals=lines.shift().split(',');
+const rows=lines.map(line=>line.split(','));
+if(!rows.length||rows.some(row=>row.length!==signals.length))throw Error('Incomplete RTL trace');
+const revision=process.env.GITHUB_SHA||'local';
+fs.writeFileSync('dist/samples.json',JSON.stringify({revision,signals,rows},null,2));
+const page=fs.readFileSync('dist/index.html','utf8').replace('__REVISION__',revision);
+fs.writeFileSync('dist/index.html',page);
+console.log(rows.length+' rising edges captured from Icarus Verilog.');
